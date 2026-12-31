@@ -20,3 +20,14 @@ jobs:
       - name: Check profiles, isolation and loss of configuration
         run: bash test/vps.sh
       - run: bash test/recovery.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+      - name: Simulate a merchant journey on the restored server
+        env:
+          PAYRAKO_TEST_VPS: isolated
+        run: |
+          npm install --global pnpm@11.20.0
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm exec playwright install --with-deps chromium
+          node test/vps-browser.mjs

@@ -1,6 +1,12 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
+# The shared sign-in form also displays this command for private VPS users.
+if [ -f .self-hosted/keys.env ]; then
+  if [ "${1:-}" = code ]; then exec ./payrako code; fi
+  echo 'Use ./payrako for the VPS stack and a separate checkout for developer fixtures.' >&2
+  exit 1
+fi
 export COMPOSE_PROJECT_NAME=payrako-app COMPOSE_FILE=compose.yaml:local.yaml
 if [ -f .env.merchant ]; then
   export COMPOSE_FILE="$COMPOSE_FILE:merchant.yaml" COMPOSE_ENV_FILES=.env,.env.merchant
