@@ -1,0 +1,49 @@
+# No host port. Only this service receives the live keyring.
+# Keep existing private owner/admin access. Set a comma-separated merchant list to narrow it.
+x-console: &console
+  PAYRAKO_CONSOLE_PRODUCTION: "${PAYRAKO_CONSOLE_PRODUCTION-managed}"
+services:
+  api:
+    environment: *console
+  checkout:
+    environment:
+      PAYRAKO_CHECKOUT_ORIGIN: ${PAYRAKO_CHECKOUT_ORIGIN:-}
+  dashboard:
+    environment:
+      PAYRAKO_LIVE: "1"
+  live:
+    image: ${CORE_IMAGE:-payrako-core:0.1.0}
+    command: ["node","dist/bootstrap/live.js"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    env_file:
+      - ${PAYRAKO_LIVE_ENV:-.env.vault-live}
+    environment:
+      <<: *console
+      PAYRAKO_ENV: merchant-live
+      PAYRAKO_CHECKOUT_ORIGIN: ${PAYRAKO_CHECKOUT_ORIGIN:-}
+      PAYRAKO_CHECKOUT_SIGNING_KEY: ${PAYRAKO_CHECKOUT_SIGNING_KEY:-}
+      PAYRAKO_CHECKOUT_RETURNS: "${PAYRAKO_CHECKOUT_RETURNS:-}"
+      PAYRAKO_API_INTENT_KEY: ${PAYRAKO_API_INTENT_KEY:-}
+      PAYRAKO_BILLING_MERCHANTS: ${PAYRAKO_BILLING_MERCHANTS:-}
+      PAYRAKO_SUBSCRIPTION_MERCHANTS: ${PAYRAKO_SUBSCRIPTION_MERCHANTS:-}
+      PAYRAKO_DISPUTE_MERCHANTS: ${PAYRAKO_DISPUTE_MERCHANTS:-}
+      PAYRAKO_REFUND_MERCHANTS: ${PAYRAKO_REFUND_MERCHANTS:-}
+      PAYRAKO_REFUND_DAILY_LIMIT: ${PAYRAKO_REFUND_DAILY_LIMIT:-100}
+      PAYRAKO_API_MERCHANTS: ${PAYRAKO_API_MERCHANTS:-}
+      PAYRAKO_API_DAILY_LIMIT: ${PAYRAKO_API_DAILY_LIMIT:-100}
+      PAYRAKO_ALERT_ORIGIN: ${PAYRAKO_ALERT_ORIGIN:-}
+      DATABASE_URL: postgres://payrako:${POSTGRES_PASSWORD}@db:5432/payrako
+      CHECKOUT_KEY: ${CHECKOUT_KEY:?}
+      PAYRAKO_LIVE_LIMIT: ${PAYRAKO_LIVE_LIMIT:-1000}
+      PAYRAKO_HOSTED_LIMIT: ${PAYRAKO_HOSTED_LIMIT:-1000}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:4603/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 4s
+      timeout: 3s
+      retries: 10

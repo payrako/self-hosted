@@ -1,0 +1,12 @@
+# Test stacks only. Keep both the Jèko client and network offline.
+services:
+  merchant-trial:
+    command: ["node", "/app/test/fixture.cjs"]
+    environment:
+      PAYRAKO_ENV: merchant-fixture
+      MERCHANT_TRIAL_KEY: !reset null
+    volumes: !override
+      - ./test/merchant-fixture.cjs:/app/test/fixture.cjs:ro
+networks:
+  merchant:
+    internal: true

@@ -1,0 +1,106 @@
+name: payrako
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: payrako
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run node configure.mjs}
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payrako"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  migrate:
+    image: ${CORE_IMAGE:-payrako-core:0.1.0}
+    command: ["node","dist/db.js"]
+    environment:
+      DATABASE_URL: postgres://payrako:${POSTGRES_PASSWORD}@db:5432/payrako
+    depends_on:
+      db: { condition: service_healthy }
+  api:
+    image: ${CORE_IMAGE:-payrako-core:0.1.0}
+    restart: unless-stopped
+    environment: &sandbox
+      PAYRAKO_ENV: sandbox
+      PAYRAKO_SANDBOX_CONNECTORS: ${PAYRAKO_SANDBOX_CONNECTORS:-}
+      PAYRAKO_JEKO_EMULATOR: http://jeko-test:8080
+      PAYRAKO_JEKO_BROWSER: "http://127.0.0.1:${JEKO_TEST_PORT:-4619}"
+      HOST: 0.0.0.0
+      DATABASE_URL: postgres://payrako:${POSTGRES_PASSWORD}@db:5432/payrako
+      API_KEY: ${API_KEY:?}
+      AUDITOR_KEY: ${AUDITOR_KEY:?}
+      SECOND_KEY: ${SECOND_KEY:?}
+      CHECKOUT_KEY: ${CHECKOUT_KEY:?}
+      SIGNING_KEY: ${SIGNING_KEY:?}
+      SECOND_SIGNING_KEY: ${SECOND_SIGNING_KEY:?}
+      ACCESS_LOG: "1"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    ports: ["127.0.0.1:4600:4600"]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:4600/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 3s
+      timeout: 4s
+      retries: 15
+  worker:
+    image: ${CORE_IMAGE:-payrako-core:0.1.0}
+    restart: unless-stopped
+    command: ["node","dist/worker.js"]
+    environment:
+      <<: *sandbox
+      SINK_URL: http://receiver:8080/events
+    depends_on:
+      api: { condition: service_healthy }
+      receiver: { condition: service_started }
+  jeko-test:
+    profiles: ["jeko"]
+    image: ${CORE_IMAGE:-payrako-core:0.1.0}
+    command: ["node","dist/psp/jeko/emulator.js"]
+    restart: unless-stopped
+    environment:
+      PAYRAKO_ENV: sandbox
+      PAYRAKO_JEKO_CONTAINER: "1"
+      PAYRAKO_JEKO_BROWSER: "http://127.0.0.1:${JEKO_TEST_PORT:-4619}"
+      SIGNING_KEY: ${SIGNING_KEY:?}
+      SECOND_SIGNING_KEY: ${SECOND_SIGNING_KEY:?}
+    ports: ["127.0.0.1:${JEKO_TEST_PORT:-4619}:8080"]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+  receiver:
+    image: node:24.22.1-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53
+    user: node
+    command: ["node","/app/receiver.mjs"]
+    volumes: ["./receiver.mjs:/app/receiver.mjs:ro"]
+    environment:
+      SIGNING_KEY: ${SIGNING_KEY}
+      SECOND_SIGNING_KEY: ${SECOND_SIGNING_KEY}
+    ports: ["127.0.0.1:4618:8080"]
+  dashboard:
+    image: ${DASHBOARD_IMAGE:-payrako-dashboard:0.1.0}
+    restart: unless-stopped
+    environment:
+      API_ORIGIN: http://api:4600
+      CHECKOUT_ORIGIN: http://127.0.0.1:4602
+      API_KEY: ${API_KEY}
+      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:?}
+    ports: ["127.0.0.1:4601:3000"]
+    depends_on:
+      api: { condition: service_healthy }
+  checkout:
+    image: ${CHECKOUT_IMAGE:-payrako-checkout:0.1.0}
+    restart: unless-stopped
+    environment:
+      API_ORIGIN: http://api:4600
+    ports: ["127.0.0.1:4602:3000"]
+    depends_on:
+      api: { condition: service_healthy }
+volumes:
+  data: {}

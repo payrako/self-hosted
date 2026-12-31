@@ -1,0 +1,46 @@
+name: Package VPS images
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.repository == 'payrako/self-hosted'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build pinned public sources
+        run: bash vps/images.sh build
+      - name: Scan and export
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          version=$(jq -er .version release.json)
+          for name in core dashboard checkout; do
+            file="payrako-$name-linux-$ARCH.tar"
+            docker image save -o "$file" "payrako/self-hosted-$name:$version"
+            docker run --rm -v "$PWD/$file:/image.tar:ro" aquasec/trivy:0.62.1 image --input /image.tar --severity CRITICAL --exit-code 1
+            gzip -1 "$file"
+            sha256sum "$file.gz"
+          done
+      - name: Attach to an existing draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v$(jq -er .version release.json)"
+          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+          gh release upload "$tag" payrako-*.tar.gz

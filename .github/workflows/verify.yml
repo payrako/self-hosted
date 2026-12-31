@@ -1,0 +1,35 @@
+name: Verify
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+      - name: Scan history for secrets
+        run: docker run --rm -v "$PWD:/src:ro" zricethezav/gitleaks:v8.24.3 git /src --redact
+      - run: npm install --global pnpm@11.20.0
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm lint
+      - run: node --test test/statement-gateway.mjs
+      - run: pnpm audit --prod --audit-level=high
+      - run: |
+          node configure.mjs
+          node vault.mjs init
+          node vault.mjs init live
+          docker compose -f compose.yaml -f live.yaml config --quiet
+          docker compose -f compose.yaml -f live.yaml -f test/live.override.yaml config --quiet
+          node --check test/live-fixture.cjs
+          docker compose -f compose.yaml -f vault.yaml config --quiet
+          docker compose config --quiet
+          node --check smoke.mjs
+          node --check receiver.mjs
+          pnpm exec playwright test --list

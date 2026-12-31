@@ -1,0 +1,12 @@
+services:
+  api:
+    build: ../core
+  dashboard:
+    build: ../dashboard
+  checkout:
+    build: ../checkout
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${PAYRAKO_SUBNET:-10.217.54.0/28}

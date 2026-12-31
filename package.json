@@ -1,0 +1,21 @@
+{
+  "name": "@payrako/deploy",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@11.20.0",
+  "engines": {
+    "node": ">=24.19.0"
+  },
+  "scripts": {
+    "test": "playwright test",
+    "smoke": "node smoke.mjs",
+    "lint": "prettier --check *.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "otpauth": "9.6.0",
+    "prettier": "3.10.3"
+  }
+}

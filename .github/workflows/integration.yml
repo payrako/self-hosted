@@ -1,0 +1,64 @@
+name: Sandbox integration
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  sandbox:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: deploy
+          persist-credentials: false
+      - name: Fetch exact source snapshots without storing credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in core dashboard checkout; do
+            hash="$(jq -er --arg name "$name" '.commits[$name]' deploy/release.json)"
+            [[ "$hash" =~ ^[0-9a-f]{40}$ ]]
+            mkdir "$name"
+            gh api "repos/payrako/self-hosted-$name/tarball/$hash" | tar xz --strip-components=1 -C "$name"
+          done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+      - name: Verify real PostgreSQL, simulated PSPs and browser journeys
+        working-directory: deploy
+        run: |
+          npm install --global pnpm@11.20.0
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm exec playwright install --with-deps chromium
+          sh local.sh up
+          cmp ../core/contracts/0.1.0/access.json ../dashboard/access.json
+          cmp ../core/contracts/0.1.0/credentials.json ../dashboard/credentials.json
+          cmp ../core/contracts/0.1.0/live.json ../dashboard/live.json
+          cmp ../core/contracts/0.1.0/merchant.json ../dashboard/merchant.json
+          cmp ../core/contracts/0.1.0/checkout.json ../checkout/checkout.json
+          PAYRAKO_E2E_ACCESS=1 PAYRAKO_E2E_CREDENTIALS=1 PAYRAKO_E2E_NO_PRODUCTION=1 sh local.sh verify
+      - name: Verify the optional live service with blocked egress and fake transport
+        working-directory: deploy
+        env:
+          COMPOSE_PROJECT_NAME: payrako-app
+          COMPOSE_FILE: compose.yaml:local.yaml:vault.yaml:live.yaml:test/live.override.yaml
+          PAYRAKO_LIVE_ENV: .env.vault-live-fixture
+          PAYRAKO_E2E_ACCESS: '1'
+          PAYRAKO_E2E_CREDENTIALS: '1'
+          PAYRAKO_E2E_LIVE: fixture
+        run: |
+          node vault.mjs init live
+          docker compose up -d --wait
+          pnpm exec playwright test test/accounts.spec.mjs -g "merchant environments|live vault|hosted checkout|smart routing|live sync|statement sync|discrepancy|notification channels|merchant payments API|production checkout|live refunds|live disputes|live subscriptions|live billing|live fiscal|live credit refunds"
+      - name: Stop sandbox
+        if: always() && hashFiles('deploy/.env') != ''
+        working-directory: deploy
+        run: |
+          if [ -f .env.vault-live-fixture ]; then
+            PAYRAKO_LIVE_ENV=.env.vault-live-fixture docker compose -p payrako-app -f compose.yaml -f local.yaml -f vault.yaml -f live.yaml -f test/live.override.yaml stop
+          else
+            sh local.sh stop
+          fi

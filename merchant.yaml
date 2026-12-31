@@ -1,0 +1,33 @@
+# Optional single-merchant test tool. It has no route to the sandbox database.
+services:
+  dashboard:
+    networks: [default, merchant]
+    environment:
+      MERCHANT_TRIAL_TOKEN: ${MERCHANT_TRIAL_TOKEN:?}
+  merchant-trial:
+    image: ${CORE_IMAGE:-payrako-core:0.1.0}
+    command: ["node","dist/bootstrap/merchant-trial.js"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [merchant]
+    environment:
+      PAYRAKO_ENV: merchant-trial
+      MERCHANT_TRIAL_TOKEN: ${MERCHANT_TRIAL_TOKEN:?}
+      MERCHANT_TRIAL_KEY: ${MERCHANT_TRIAL_KEY:?}
+    volumes:
+      - merchant-vault:/var/lib/payrako-trial
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 4s
+      timeout: 3s
+      retries: 10
+volumes:
+  merchant-vault: {}
+networks:
+  merchant:
+    ipam:
+      config:
+        - subnet: ${PAYRAKO_TRIAL_SUBNET:-10.217.56.0/28}

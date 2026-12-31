@@ -1,0 +1,14 @@
+# Explicit opt-in only. Local sandbox never sends mail by default.
+services:
+  api:
+    environment:
+      SMTP_HOST: ${SMTP_HOST:?}
+  worker:
+    environment:
+      SMTP_HOST: ${SMTP_HOST:?}
+      SMTP_USER: ${SMTP_USER:?}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?}
+      SMTP_FROM: ${SMTP_FROM:?}
+  dashboard:
+    environment:
+      ACCESS_MAIL_MODE: smtp

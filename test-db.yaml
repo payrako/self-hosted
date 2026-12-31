@@ -1,0 +1,10 @@
+services:
+  db:
+    ports:
+      - "127.0.0.1:55468:5432"
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.217.53.0/28

@@ -1,0 +1,24 @@
+# Disposable test stack only. Transport and network both prevent contact with a PSP.
+services:
+  live:
+    command: ["node", "/app/test/live-fixture.cjs"]
+    environment:
+      PAYRAKO_ENV: live-fixture
+      PAYRAKO_ALERT_ORIGIN: https://alerts.example.org
+    volumes:
+      - ./test/live-fixture.cjs:/app/test/live-fixture.cjs:ro
+    networks: [fixture]
+  checkout:
+    environment:
+      PAYRAKO_CHECKOUT_ORIGIN: http://127.0.0.1:${PAYRAKO_TEST_CHECKOUT_PORT:-4602}
+    networks: [default, fixture]
+  dashboard:
+    networks: [default, fixture]
+  db:
+    networks: [default, fixture]
+networks:
+  fixture:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${PAYRAKO_FIXTURE_SUBNET:-10.217.98.0/28}

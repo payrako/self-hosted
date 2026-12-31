@@ -1,0 +1,8 @@
+# Available only to the API and the background processor.
+services:
+  api:
+    env_file:
+      - ${PAYRAKO_VAULT_ENV:-.env.vault}
+  worker:
+    env_file:
+      - ${PAYRAKO_VAULT_ENV:-.env.vault}

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.next/
+.env*
+!.env.example
+*.log
+.DS_Store
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+.self-hosted/
+*.dump
+*.dump.partial
