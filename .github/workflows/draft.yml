@@ -1,0 +1,41 @@
+name: Verify draft images
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    # GitHub restricts unpublished release assets to repository writers.
+    if: github.ref == 'refs/heads/main' && github.repository == 'payrako/self-hosted'
+    permissions:
+      contents: write
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check profiles, isolation and loss of configuration
+        run: bash test/vps.sh
+      - name: Verify draft downloads before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v$(jq -er .version release.json)
+          case "$(uname -m)" in
+            aarch64) arch=arm64 ;;
+            x86_64) arch=amd64 ;;
+          esac
+          for name in core dashboard checkout; do
+            asset="payrako-$name-linux-$arch.tar.gz"
+            gh release download "$tag" --pattern "$asset"
+            expected=$(jq -er --arg arch "$arch" --arg name "$name" '.images[$arch][$name]' release.json)
+            printf '%s  %s\n' "$expected" "$asset" | sha256sum -c -
+            docker image load -i "$asset"
+          done
+      - run: bash test/recovery.sh
