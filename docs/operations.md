@@ -74,6 +74,19 @@ Set `NEW_RELEASE_TAG` to the reviewed tag before running these commands. If the 
 
 Inspect logs with `./payrako logs`, or use `docker logs --tail 50 payrako-self-hosted-api-1`. Redact personal data before sharing. Never paste full Compose output, secrets, checkout links or database dumps into an issue.
 
+### Docker has exhausted its default address pools
+
+If `./payrako up` reports `all predefined address pools have been fully subnetted` on a host with many projects, check existing Docker networks, local routes and VPN ranges. Do not prune networks. On the **first install only**, if the project network does not yet exist, select an unused private subnet with enough addresses. Replace the example range below before running these commands. Docker will also reject overlapping Docker networks.
+
+```sh
+docker network create --driver bridge --subnet 10.234.247.0/28 \
+  --label com.docker.compose.project=payrako-self-hosted \
+  --label com.docker.compose.network=default payrako-self-hosted_default
+./payrako up
+```
+
+This creates the network for this Compose project only. Do not use the command to replace an existing project network. The normal installation uses Docker’s automatic allocation.
+
 ## Live payments
 
 The distribution contains the real connector implementations. The supplied installer deliberately starts the sandbox service and leaves all live processors offline. Changing the DNS name or using SMTP does not admit a merchant. Do not expose the development live overlay publicly.

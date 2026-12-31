@@ -86,4 +86,4 @@ Pour revenir au tunnel, arrêtez la pile, déplacez `.self-hosted/https.env` en 
 
 **Paiements réels.** Le profil VPS fourni est dédié aux tests. Le moteur inclut les connecteurs réels. Leur exploitation demande un service privé distinct, des clés indépendantes, des comptes marchands vérifiés et une validation par marchand. Consultez [le guide opérateur](operations.md#live-payments) avant d’envisager cette étape.
 
-En cas de problème, consultez le [diagnostic](operations.md#troubleshooting). Signalez tout incident de sécurité par [canal privé](../SECURITY.md). Ne partagez jamais vos clés, vos codes ou une sortie complète de Docker Compose.
+Si Docker signale `all predefined address pools have been fully subnetted`, consultez la [procédure pour réserver un réseau dédié](operations.md#docker-has-exhausted-its-default-address-pools). Ne supprimez pas les réseaux des autres projets. Pour les autres erreurs, consultez le [diagnostic](operations.md#troubleshooting). Signalez tout incident de sécurité par [canal privé](../SECURITY.md). Ne partagez jamais vos clés, vos codes ou une sortie complète de Docker Compose.

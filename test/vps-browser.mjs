@@ -36,6 +36,7 @@ try {
   await button("Créer une clé").click();
   await input("name").fill("Sandbox VPS");
   await page.getByRole("switch", { name: "Encaissements" }).click();
+  await page.getByRole("switch", { name: "Remboursements" }).click();
   await input("password").fill(password);
   const response = page.waitForResponse(
     (res) =>
@@ -67,6 +68,50 @@ try {
     )
     .toBe("succeeded");
   console.log("Personal account, merchant, sandbox payment and replay OK.");
+  const send = async (command) => {
+    const answer = await page.request.post(api, {
+      headers: { ...headers, "Idempotency-Key": randomUUID() },
+      data: command,
+    });
+    assert.equal(answer.status(), 201);
+    return (await answer.json()).id;
+  };
+  const fetchOperation = async (ref) =>
+    (await page.request.get(api + "/" + ref, { headers })).json();
+  const paymentId = await send({ ...data, scenario: "action" });
+  await expect
+    .poll(async () => (await fetchOperation(paymentId)).state, {
+      timeout: 15000,
+    })
+    .toBe("requires_action");
+  const operation = await fetchOperation(paymentId);
+  assert.ok(operation.link);
+  const payer = await browser.newPage();
+  await payer
+    .goto("http://127.0.0.1:14602/?token=" + encodeURIComponent(operation.link))
+    .catch(() => {
+      throw Error("Sandbox checkout unavailable");
+    });
+  await payer
+    .getByRole("button", { name: "Confirmer la simulation" })
+    .click({ timeout: 8500 });
+  await expect
+    .poll(async () => (await fetchOperation(paymentId)).state, {
+      timeout: 15000,
+    })
+    .toBe("succeeded");
+  const refundId = await send({
+    kind: "refund",
+    currency: "EUR",
+    amount: 1200,
+    parent: paymentId,
+  });
+  await expect
+    .poll(async () => (await fetchOperation(refundId)).state, {
+      timeout: 15000,
+    })
+    .toBe("succeeded");
+  console.log("Checkout, confirmation and partial sandbox refund OK");
 } finally {
   await browser.close();
 }
