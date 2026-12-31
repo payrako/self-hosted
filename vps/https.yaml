@@ -1,0 +1,25 @@
+services:
+  gateway:
+    ports: ["80:80", "443:443"]
+    environment:
+      API: api.${PRK_DOMAIN:?}
+      APP: app.${PRK_DOMAIN:?}
+      CHECKOUT: checkout.${PRK_DOMAIN:?}
+  dashboard:
+    environment:
+      PAYRAKO_API_ORIGIN: https://api.${PRK_DOMAIN:?}
+      CHECKOUT_ORIGIN: https://checkout.${PRK_DOMAIN:?}
+      ACCESS_MAIL_MODE: smtp
+      SECURE_COOKIE: "true"
+  checkout:
+    environment:
+      PAYRAKO_CHECKOUT_ORIGIN: https://checkout.${PRK_DOMAIN:?}
+  api:
+    environment:
+      SMTP_HOST: ${PRK_SMTP_HOST:?}
+  worker:
+    environment:
+      SMTP_HOST: ${PRK_SMTP_HOST:?}
+      SMTP_USER: ${PRK_SMTP_USER:?}
+      SMTP_PASSWORD: ${PRK_SMTP_PASSWORD:?}
+      SMTP_FROM: ${PRK_SMTP_FROM:?}

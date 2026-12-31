@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# One installation per Docker host. No credentials are evaluated as shell code.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+state=.self-hosted
+keys=$state/keys.env
+project=payrako-self-hosted
+action=${1:-help}
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+
+case "$action" in
+  up|init|check|code|status|stop|backup|restore|build|logs) ;;
+  *) echo 'Usage: ./payrako {up|init|status|check|code|stop|backup|restore FILE|build|logs}'; exit 2 ;;
+esac
+for tool in docker jq openssl git curl sha256sum; do
+  command -v "$tool" >/dev/null || fail "Missing command: $tool"
+done
+docker compose version >/dev/null
+engine=$(docker version --format '{{.Server.Version}}')
+[[ ${engine%%.*} -ge 28 ]] || fail 'Use Docker Engine 28 or newer for loopback publishing.'
+if [[ $action = build ]]; then exec bash vps/images.sh build; fi
+
+# Avoid loading project-wide Compose profiles or inheriting credential overrides.
+unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES COMPOSE_PROJECT_NAME
+for name in ${!PRK_@}; do unset "$name"; done
+export PRK_VERSION
+PRK_VERSION=$(jq -er '.version | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' release.json)
+[[ ! -L $state ]] || fail 'The state directory cannot be a symlink.'
+mkdir -p "$state"
+chmod 700 "$state"
+mkdir "$state/lock" 2>/dev/null || fail 'Another operation is running. Check .self-hosted/lock.'
+trap 'rmdir "$state/lock"' EXIT
+volumes=$(docker volume ls --format '{{.Name}}')
+has_database() { grep -Fxq "${project}_data" <<< "$volumes"; }
+if [[ ! -e $keys ]]; then
+  [[ $action = up || $action = init ]] || fail 'Restore .self-hosted/keys.env or run ./payrako init on a new host.'
+  if has_database || [[ -e $state/initialized || -L $keys ]]; then
+    fail 'Previous installation detected. Restore the original keys. Refusing to regenerate secrets.'
+  fi
+  new=$(mktemp "$state/keys.XXXXXXXX")
+  for name in DB RUNTIME DEMO SECOND AUDIT CHECKOUT SIGNING SECOND_SIGNING; do
+    secret=$(openssl rand -hex 32)
+    printf 'PRK_%s=%s\n' "$name" "$secret" >> "$new"
+  done
+  identifier=$(openssl rand -hex 8)
+  secret=$(openssl rand -hex 32)
+  printf 'PRK_VAULT=%s:%s\n' "$identifier" "$secret" >> "$new"
+  mv "$new" "$keys"
+  echo 'Generated .self-hosted/keys.env. Store a separate encrypted backup.'
+fi
+[[ -f $keys && ! -L $keys ]] || fail 'Invalid key file.'
+chmod 600 "$keys"
+[[ $(grep -Ec '^PRK_(DB|RUNTIME|DEMO|SECOND|AUDIT|CHECKOUT|SIGNING|SECOND_SIGNING)=[0-9a-f]{64}$' "$keys") = 8 ]] || fail 'Invalid keys. Restore the original key file.'
+grep -Eq '^PRK_VAULT=[0-9a-f]{16}:[0-9a-f]{64}$' "$keys" || fail 'Restore your vault key.'
+touch "$state/initialized"
+if [[ $action = init ]]; then echo 'Configuration ready.'; exit; fi
+mode=private
+args=(-p "$project" --env-file "$keys" -f vps/compose.yaml)
+origin=http://127.0.0.1:14601
+api=http://127.0.0.1:14600
+checkout=http://127.0.0.1:14602
+if [[ -e $state/https.env ]]; then
+  config="$state/https.env"
+  [[ -f $config && ! -L $config ]] || fail 'Invalid HTTPS configuration file.'
+  chmod 600 "$config"
+  if grep -qE 'example\.org|replace-me' "$config"; then fail 'Replace the HTTPS example values first.'; fi
+  if grep -qvE '^(#.*|PRK_(DOMAIN|SMTP_(HOST|USER|PASSWORD|FROM))=.+|)$' "$config"; then fail 'Unexpected HTTPS setting.'; fi
+  domain=$(sed -n 's/^PRK_DOMAIN=//p' "$config")
+  [[ $domain =~ ^([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$ ]] || fail 'Use a lowercase base domain, without scheme, port or path.'
+  mode=https
+  args+=(--env-file "$config")
+  origin="https://app.$domain"
+  api="https://api.$domain"
+  checkout="https://checkout.$domain"
+fi
+args+=(-f "vps/$mode.yaml")
+compose() { docker compose "${args[@]}" "$@"; }
+compose config --quiet
+db() { compose exec -T db "$@"; }
+check() {
+  for url in "$api/health" "$origin/" "$checkout/"; do
+    curl -fsS --max-time 8 --retry 5 --retry-delay 2 --retry-connrefused "$url" -o /dev/null || return 1
+    echo "OK $url"
+  done
+  for route in /v1/operations /v1/auth /v1/merchant/payments; do
+    status=$(curl -sS --max-time 8 -o /dev/null -w '%{http_code}' "$api$route")
+    if [[ $route = /v1/operations ]]; then expected=401; else expected=404; fi
+    [[ $status = "$expected" ]] || fail "Unexpected status $status for $route"
+  done
+  compose exec -T api node -e 'require("./dist/platform/postgres").pool.query("SELECT count(*) FROM migrations").then(r => process.exit(Number(r.rows[0].count) === Number(process.argv[1]) ? 0 : 1)).catch(()=>process.exit(1))' "$(jq -er .schema release.json)"
+  echo 'Database and API checks passed.'
+}
+case "$action" in
+  up)
+    if [[ -e $state/installed ]] && ! has_database; then fail 'Data volume missing. Restore a backup first.'; fi
+    bash vps/images.sh load
+    compose up -d --wait db
+    compose run --rm --no-deps migrate
+    {
+      printf '\\set password %s\n' "$(sed -n 's/^PRK_RUNTIME=//p' "$keys")"
+      cat vps/grants.sql
+    } | db psql -X -v ON_ERROR_STOP=1 -U postgres -d payrako >/dev/null
+    compose up -d --wait
+    touch "$state/installed"
+    check
+    echo "Open $origin/?signup=1"
+    ;;
+  check) check ;;
+  code)
+    [[ $mode = private ]] || fail 'HTTPS installations deliver verification codes by SMTP.'
+    read -rp 'Sandbox email: ' address
+    [[ $address == *@* ]] || fail 'Enter your registration email.'
+    compose exec -T api node dist/bootstrap/mailbox.js "$address"
+    ;;
+  backup)
+    mkdir -p "$state/backups"
+    file="$state/backups/payrako-$(date -u +%Y%m%d-%H%M%S).dump"
+    set -C
+    db pg_dump -U postgres -d payrako -Fc --no-acl --no-owner >"$file.partial"
+    db pg_restore --list <"$file.partial" >/dev/null
+    mv "$file.partial" "$file"
+    echo "Backup created: $file"
+    echo 'Keep the matching keys.env and HTTPS settings separately.'
+    ;;
+  restore)
+    [[ $# = 2 && -s $2 ]] || fail 'Pass the path of a non-empty Payrako backup.'
+    if has_database; then fail 'Restore requires a new host without an existing Payrako volume.'; fi
+    compose up -d --wait db
+    db pg_restore --exit-on-error --no-acl --no-owner --single-transaction -U postgres -d payrako <"$2"
+    echo 'Restored. Run ./payrako up to migrate and verify.'
+    ;;
+  logs) compose logs --tail 50 api worker gateway ;;
+  status) compose ps ;;
+  stop) compose stop ;;
+esac

@@ -1,0 +1,8 @@
+# Copy this file to .self-hosted/https.env with mode 0600.
+# Choose a domain you control, without https:// or a path. Create app, api
+# and checkout records below it first. SMTP uses implicit TLS on port 465.
+PRK_DOMAIN=payments.example.org
+PRK_SMTP_HOST=smtp.example.org
+PRK_SMTP_USER=replace-me
+PRK_SMTP_PASSWORD='replace-me'
+PRK_SMTP_FROM='Payrako <noreply@example.org>'

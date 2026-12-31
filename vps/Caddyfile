@@ -1,0 +1,53 @@
+{
+	admin off
+}
+
+(common) {
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+	}
+	request_body {
+		max_size 5MB
+	}
+	request_header -X-Middleware-Subrequest
+}
+
+{$APP} {
+	import common
+	@legacy path /jeko /jeko/* /api/jeko /api/jeko/* /hooks/*
+	respond @legacy 404
+	reverse_proxy dashboard:3000
+}
+
+{$CHECKOUT} {
+	import common
+	reverse_proxy checkout:3000
+}
+
+{$API} {
+	import common
+	@health {
+		path /health
+		method GET
+	}
+	handle @health {
+		reverse_proxy api:4600
+	}
+	@operation {
+		path_regexp ^/v1/operations(/[a-fA-F0-9-]{36})?$
+		method GET POST
+	}
+	handle @operation {
+		@merchant header Authorization "Bearer prk_test_*"
+		route {
+			reverse_proxy @merchant api:4600
+			respond 401
+		}
+	}
+	handle {
+		respond 404
+	}
+}

@@ -4,9 +4,13 @@ This is the entry point for the self-hosted demo. The default sandbox uses no li
 
 ## Start
 
-Clone core, dashboard, checkout and deploy as sibling directories. No shared Git root or workspace is required. The web apps each carry an immutable snapshot of the UI package. The cloud repository is optional and contains no runtime code.
+Use the following layout for local development, separately from the [VPS installer](../README.md). Clone all four public projects next to one another. Use matching revisions from [release.json](../release.json) for reproducible tests.
 
 ```sh
+git clone https://github.com/payrako/self-hosted.git deploy
+git clone https://github.com/payrako/self-hosted-core.git core
+git clone https://github.com/payrako/self-hosted-dashboard.git dashboard
+git clone https://github.com/payrako/self-hosted-checkout.git checkout
 cd deploy
 sh local.sh up
 ```
@@ -99,11 +103,11 @@ Verification writes synthetic operations and publishes test rule versions. Run o
 
 ## Versioning
 
-See release.json for local image IDs and source commits. Registry manifest digests must be verified separately after an authorized publication. Set CORE_IMAGE, DASHBOARD_IMAGE and CHECKOUT_IMAGE to immutable registry references before using compose.yaml without local.yaml. The release path is `node configure.mjs && docker compose up -d --wait` in a fresh directory with the image variables configured. No registry images have been released. Inspect payrako/self-hosted-core docs/architecture before making cross-repository changes.
+The [manifest](../release.json) pins the public source revisions and the VPS release checksums. The developer project builds its images locally from sibling sources.
 
 ## Integration workflow
 
-The manual Sandbox integration workflow is limited to main and builds the exact core, dashboard and checkout commits in release.json on an ephemeral runner. It never requests cloud or production credentials. While the source repositories are private, it requires PAYRAKO_READ_TOKEN scoped to read the contents of only those three repositories. Keep that secret out of pull request jobs. The ordinary Verify workflow validates the standalone deploy checkout without cross-repository access. To reproduce the integration locally, use the pinned sibling revisions, install Playwright, then run the startup and verification steps above.
+The manual integration workflow runs on main with the public component commit IDs and the ephemeral read-only job token. It uses synthetic fixtures. It requires no personal token, payment credentials or infrastructure access.
 
 ## Frontend verification
 

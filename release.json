@@ -10,5 +10,16 @@
     "checkout": "63447a75a209e9b61702269480b18d6652a15379",
     "sdk-js": "e7d0cf14a7aff6e567191bb5f5a4c665a0106a98"
   },
-  "images": {}
+  "images": {
+    "amd64": {
+      "core": "2bbc6ff68121a917e9b5ea8db5101220508fa32d21f41f300587e1495862577a",
+      "dashboard": "b3215a28525d86a876c21e98dfab267518d90405842256b305ccffbe4bda927d",
+      "checkout": "e22093438f8956601c181cef03584d258f5174cb7c8da5842ac17708f035d0dd"
+    },
+    "arm64": {
+      "core": "16cc56642894bcf3fd12f332e37c7763188a252d48b6258e9f15e277c454dc94",
+      "dashboard": "dd4866a8472ad71757b6ef9355f946fd4ce6f7bee2671b08eb761e1debfa292e",
+      "checkout": "38375820fabbba8744c7a6c8a8413e1ec2d42e378fea94c1c353eaf746cf644e"
+    }
+  }
 }

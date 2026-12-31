@@ -1,5 +1,8 @@
 # Compatibility
 
+VPS release 0.1.0 uses API 0.1.0, UI 0.9.0, SDK 0.11.0 and PostgreSQL 17 with migrations 001–025. [release.json](release.json) is the authoritative source of component commits and SHA-256 digests. Linux amd64 and arm64 are supported. Keep local and VPS volumes separate. The following notes describe earlier development milestones.
+
+
 Target Node 24 LTS and pnpm 11.20.0. The original API contract is 0.1.0. The refund reconciliation release pairs @payrako/ui 0.8.0 with @payrako/node 0.10.0 and core migration 024. The live process requires core migrations through 024. The first supported set is recorded in payrako/self-hosted release.json. Version each repository independently. Add a new contract version for breaking changes, preserve prior consumers during rollout, test mixed versions and document sunset dates before removal.
 
 The additive POST endpoint `/v1/live/settlements` requires core migration 011. Upgrade the optional live service before enabling the new console. Keep the settlement tables and keys on rollback. The regular payment and webhook contracts remain compatible. New Stripe Checkout requests include PaymentIntent metadata for matching. Use verified references in the Payrako file format for historical sessions.
